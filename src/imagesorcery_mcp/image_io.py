@@ -16,6 +16,7 @@ from PIL import Image
 from imagesorcery_mcp.logging_config import logger
 
 JPEG_QUALITY = 95
+DEEP_FORMATS = {".png", ".tif", ".tiff"}
 PILLOW_FORMATS = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG", ".tif": "TIFF",
                   ".tiff": "TIFF", ".webp": "WEBP"}
 
@@ -36,13 +37,23 @@ def source_icc(path: Optional[str]) -> Optional[bytes]:
         return None
 
 
+def icc_matches(icc: bytes, mode: str) -> bool:
+    """An ICC profile can only be embedded in an image of its own color space."""
+    space = icc[16:20] if len(icc) >= 20 else b""
+    if mode in ("RGB", "RGBA"):
+        return space == b"RGB "
+    if mode == "L":
+        return space == b"GRAY"
+    return False
+
+
 def write_image(output_path: str, img: np.ndarray, source_path: Optional[str] = None) -> bool:
     """Write an OpenCV image, keeping quality and the source color profile."""
     ext = os.path.splitext(output_path)[1].lower()
     icc = source_icc(source_path)
 
-    if img.dtype == np.uint16 and ext in {".jpg", ".jpeg", ".webp"}:
-        img = (img / 257.0 + 0.5).astype(np.uint8)  # these formats are 8-bit only
+    if img.dtype == np.uint16 and ext not in DEEP_FORMATS:
+        img = (img / 257.0 + 0.5).astype(np.uint8)  # scale, don't clip, for 8-bit-only formats
 
     if img.dtype == np.uint8 and ext in PILLOW_FORMATS and img.ndim in (2, 3):
         if img.ndim == 2:
@@ -58,8 +69,8 @@ def write_image(output_path: str, img: np.ndarray, source_path: Optional[str] = 
                 pil = pil.convert("RGB")
             kwargs.update(quality=JPEG_QUALITY, subsampling=0, optimize=True)
         elif fmt == "WEBP":
-            kwargs.update(quality=JPEG_QUALITY)
-        if icc:
+            kwargs.update(lossless=True)  # same as OpenCV's default, no new artifacts
+        if icc and icc_matches(icc, pil.mode):
             kwargs["icc_profile"] = icc
         pil.save(output_path, fmt, **kwargs)
         return True

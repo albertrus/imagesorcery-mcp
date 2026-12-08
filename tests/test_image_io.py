@@ -50,3 +50,26 @@ async def test_crop_tool_keeps_16bit(tmp_path):
                                         "x2": 60, "y2": 60, "output_path": str(out)})
     res = cv2.imread(str(out), cv2.IMREAD_UNCHANGED)
     assert res.dtype == np.uint16 and np.array_equal(res, img[10:60, 10:60])
+
+
+def test_webp_stays_lossless(tmp_path):
+    img = (np.random.default_rng(3).random((40, 40, 3)) * 255).astype(np.uint8)
+    out = tmp_path / "x.webp"
+    write_image(str(out), img)
+    assert np.array_equal(cv2.imread(str(out)), img)
+
+
+def test_16bit_to_bmp_scales(tmp_path):
+    img = np.full((8, 8, 3), 32768, np.uint16)
+    out = tmp_path / "x.bmp"
+    assert write_image(str(out), img)
+    assert abs(int(cv2.imread(str(out)).mean()) - 128) <= 1
+
+
+def test_rgb_profile_not_embedded_in_grayscale(tmp_path):
+    src = tmp_path / "camera.jpg"
+    Image.fromarray(np.zeros((16, 16, 3), np.uint8)).save(src, icc_profile=_srgb_icc())
+    out = tmp_path / "gray.png"
+    write_image(str(out), np.zeros((16, 16), np.uint8), source_path=str(src))
+    with Image.open(out) as im:
+        assert im.info.get("icc_profile") is None
