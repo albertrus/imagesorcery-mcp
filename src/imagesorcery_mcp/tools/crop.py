@@ -1,11 +1,11 @@
 import os
 from typing import Annotated
 
-import cv2
 from fastmcp import FastMCP
 from pydantic import Field
 
 # Import the central logger
+from imagesorcery_mcp.image_io import read_image, write_image
 from imagesorcery_mcp.logging_config import logger
 
 
@@ -62,7 +62,7 @@ def register_tool(mcp: FastMCP):
 
         # Read the image using OpenCV
         logger.info(f"Reading image: {input_path}")
-        img = cv2.imread(input_path)
+        img = read_image(input_path)
         if img is None:
             logger.error(f"Failed to read image: {input_path}")
             raise ValueError(f"Failed to read image: {input_path}")
@@ -82,7 +82,7 @@ def register_tool(mcp: FastMCP):
 
         # Save the cropped image
         logger.info(f"Saving cropped image to: {output_path}")
-        cv2.imwrite(output_path, cropped_img)
+        write_image(output_path, cropped_img, source_path=input_path)
         logger.info(f"Cropped image saved successfully to: {output_path}")
 
         return output_path

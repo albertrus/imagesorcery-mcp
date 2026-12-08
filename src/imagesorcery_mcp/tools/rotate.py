@@ -1,12 +1,12 @@
 import os
 from typing import Annotated
 
-import cv2
 import imutils
 from fastmcp import FastMCP
 from pydantic import Field
 
 # Import the central logger
+from imagesorcery_mcp.image_io import read_image, write_image
 from imagesorcery_mcp.logging_config import logger
 
 
@@ -60,7 +60,7 @@ def register_tool(mcp: FastMCP):
 
         # Read the image using OpenCV
         logger.info(f"Reading image: {input_path}")
-        img = cv2.imread(input_path)
+        img = read_image(input_path)
         if img is None:
             logger.error(f"Failed to read image: {input_path}")
             raise ValueError(f"Failed to read image: {input_path}")
@@ -80,7 +80,7 @@ def register_tool(mcp: FastMCP):
 
         # Save the rotated image
         logger.info(f"Saving rotated image to: {output_path}")
-        cv2.imwrite(output_path, rotated_img)
+        write_image(output_path, rotated_img, source_path=input_path)
         logger.info(f"Rotated image saved successfully to: {output_path}")
 
         return output_path
