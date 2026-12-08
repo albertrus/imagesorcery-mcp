@@ -1,7 +1,6 @@
 import os
 from typing import Annotated
 
-import cv2
 from fastmcp import FastMCP
 from pydantic import Field
 

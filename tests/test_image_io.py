@@ -6,9 +6,11 @@ from PIL import Image, ImageCms
 from imagesorcery_mcp.image_io import read_image, write_image
 from imagesorcery_mcp.server import mcp
 
+SRGB_ICC = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+
 
 def _srgb_icc() -> bytes:
-    return ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    return SRGB_ICC  # generated once: profiles carry a creation timestamp
 
 
 def test_jpeg_keeps_icc_and_full_chroma(tmp_path):
@@ -73,3 +75,14 @@ def test_rgb_profile_not_embedded_in_grayscale(tmp_path):
     write_image(str(out), np.zeros((16, 16), np.uint8), source_path=str(src))
     with Image.open(out) as im:
         assert im.info.get("icc_profile") is None
+
+
+def test_16bit_png_keeps_depth_and_icc(tmp_path):
+    src = tmp_path / "camera.jpg"
+    Image.fromarray(np.zeros((16, 16, 3), np.uint8)).save(src, icc_profile=SRGB_ICC)
+    img = (np.random.default_rng(4).random((16, 16, 3)) * 65535).astype(np.uint16)
+    out = tmp_path / "deep.png"
+    assert write_image(str(out), img, source_path=str(src))
+    assert np.array_equal(cv2.imread(str(out), cv2.IMREAD_UNCHANGED), img)
+    with Image.open(out) as im:
+        assert im.info.get("icc_profile") == SRGB_ICC

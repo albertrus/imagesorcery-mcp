@@ -7,6 +7,8 @@
 """
 
 import os
+import struct
+import zlib
 from typing import Optional
 
 import cv2
@@ -47,6 +49,20 @@ def icc_matches(icc: bytes, mode: str) -> bool:
     return False
 
 
+def embed_png_icc(path: str, icc: bytes, name: bytes = b"ICC Profile") -> None:
+    """Insert an iCCP chunk into a PNG written by OpenCV (works for 16-bit, which Pillow can't write)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or b"iCCP" in data[:4096]:
+        return
+    body = name + b"\x00\x00" + zlib.compress(icc)
+    chunk = struct.pack(">I", len(body)) + b"iCCP" + body
+    chunk += struct.pack(">I", zlib.crc32(b"iCCP" + body) & 0xFFFFFFFF)
+    ihdr_end = 8 + 8 + struct.unpack(">I", data[8:12])[0] + 4  # signature + IHDR chunk
+    with open(path, "wb") as f:
+        f.write(data[:ihdr_end] + chunk + data[ihdr_end:])
+
+
 def write_image(output_path: str, img: np.ndarray, source_path: Optional[str] = None) -> bool:
     """Write an OpenCV image, keeping quality and the source color profile."""
     ext = os.path.splitext(output_path)[1].lower()
@@ -79,6 +95,10 @@ def write_image(output_path: str, img: np.ndarray, source_path: Optional[str] = 
     if ext in {".jpg", ".jpeg"}:
         params = [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY]
     ok = cv2.imwrite(output_path, img, params)
-    if icc:
-        logger.debug(f"ICC profile not embedded for {output_path} (format/depth not supported)")
+    if ok and icc:
+        mode = "L" if img.ndim == 2 else ("RGBA" if img.shape[2] == 4 else "RGB")
+        if ext == ".png" and icc_matches(icc, mode):
+            embed_png_icc(output_path, icc)
+        else:
+            logger.debug(f"ICC profile not embedded for {output_path} (format/depth not supported)")
     return bool(ok)
