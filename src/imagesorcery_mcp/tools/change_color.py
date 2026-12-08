@@ -7,6 +7,7 @@ from fastmcp import FastMCP
 from pydantic import Field
 
 # Import the central logger
+from imagesorcery_mcp.image_io import read_image, write_image
 from imagesorcery_mcp.logging_config import logger
 
 
@@ -52,7 +53,7 @@ def register_tool(mcp: FastMCP):
             logger.info(f"Output path not provided, generated: {output_path}")
 
         # Read the image using OpenCV
-        img = cv2.imread(input_path)
+        img = read_image(input_path, keep_depth=False)
         if img is None:
             logger.error(f"Failed to read image: {input_path}")
             raise ValueError(f"Failed to read image: {input_path}")
@@ -76,7 +77,7 @@ def register_tool(mcp: FastMCP):
             os.makedirs(output_dir)
 
         # Save the image
-        cv2.imwrite(output_path, output_img)
+        write_image(output_path, output_img, source_path=input_path)
         logger.info(f"Transformed image saved successfully to: {output_path}")
 
         return output_path
